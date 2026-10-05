@@ -1,0 +1,11 @@
+Rate saved YouTube videos for usefulness. Input: INPUT (list of {id, title, channel, playlist}).
+Owner: {{OWNER_PROFILE}}
+Primary goal: {{PRIMARY_GOAL}}
+Second goal: {{SECONDARY_GOAL}}
+Judge each title yourself (do NOT write a keyword or scoring script; read in chunks of about 100).
+For EVERY item output:
+- "tier": "A" = directly useful for the primary goal now (system design, distributed systems, Kubernetes/cloud, GPU/LLM infra, MCP/agents, concurrency, coding patterns, career growth) and high quality; "B" = relevant supplementary for the primary goal, OR genuinely useful learning for the second goal (tag plan with the matching area, for example "Cooking"); "C" = everything else (music, funny, vlogs, generic motivation, entertainment, hobbies unrelated to either goal, beginner tutorials in things the owner already knows, deleted/private videos).
+  Be strict: most items are C.
+- "plan": one of "Career growth", "Coding practice", "Concurrency", "System design practice", "Distributed systems theory", "Databases and storage", "Kubernetes and cloud", "GPU and AI infra", "LLM and agents", "Cooking", "Travel", "Language learning", "Photography and video", "Fitness", "Other".
+- "note": for A and B, one line (max 14 words); else "".
+Write a JSON list of {"id","tier","plan","note"} for EVERY id to OUTPUT, verify the count, and reply with tier counts only. Never use em dashes.

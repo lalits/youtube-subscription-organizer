@@ -1,0 +1,8 @@
+Organize bookmarks one level deeper, by JUDGMENT. Input: INPUT, a JSON list of {"leaf": folder path, "items": [{id, title, url, old_folder}]}.
+For EACH leaf:
+1. Read all its items yourself (do NOT write a keyword or scoring script).
+2. Invent 3 to 8 clear, specific subfolder names that fit what is actually there (e.g. under "Learning / Programming languages and tools / Java": "Concurrency", "Spring and Guice", "JVM and GC", "Testing", "Language basics"). Names short, Title case, no dates. Include "Misc" only if needed.
+3. Assign every item to one of them.
+HOBBIES: if an item is clearly about one of these hobbies, ALSO set "hobby" to one of: {{HOBBY_FOLDERS}}. Otherwise hobby is "".
+Owner context: {{OWNER_PROFILE}}
+Write a JSON list of {"id","sub3","hobby"} covering EVERY item of EVERY leaf to OUTPUT (a small script may write the values you decided). Verify the count. Reply with each leaf and its subfolder names only. Never use em dashes.
