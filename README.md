@@ -35,7 +35,7 @@ flowchart TD
 | Building the add-only plan for curated channels, playlists and saved videos | Yes | `plans/build_curated_plan.py` |
 | Applying a plan to Chrome bookmarks | No | A throwaway unpacked extension did this. It is described below, not included. |
 | Real subscription lists and ratings | No | Personal data. `examples/` holds a small made-up data set instead. |
-| Tests | Yes, for the two rewritten steps | `python3 -m unittest discover -s tests` |
+| Tests | Yes, for fetch, classify and the two plan builders | `python3 -m unittest discover -s tests`. No token or network needed. |
 
 ## Requirements
 
@@ -300,13 +300,12 @@ To run such an extension: open `chrome://extensions`, turn on Developer mode, ch
 - The curated builder's note format is one specific Markdown convention.
 - The token file is plain JSON on disk with default permissions.
 - `yt.py` refreshes the token at import time and has no paging, retry or error handling.
-- Tests cover the fetch and classify steps only, not the two plan builders. The live API path is not exercised by the tests, and the `channels.list` call that fetches descriptions has only been run against a fake API, not against YouTube.
+- Tests cover the fetch and classify steps and the two plan builders, the builders only with the example data and small made-up inputs. The live API path is not exercised: `channels.list` has only been run against a fake API, and the `channels_to_follow.json` source, the OAuth script and `yt.py` are not tested.
 
 ## Roadmap
 
 - Move category and folder tables out of the code into a config file.
 - Include a generic plan-applier extension that reads any plan file.
-- Add tests for the two builders using the example data.
 - Later: a small UI to review and correct ratings before a plan is applied.
 
 ## History
@@ -318,6 +317,7 @@ To run such an extension: open `chrome://extensions`, turn on Developer mode, ch
 - The path and argument handling, the example data and this README were added at publication.
 - The fetch and classify steps were written in December 2026 to replace the unsaved originals. They are new code with new dates, not a recovery of what ran in October.
 - Channel descriptions were added to the fetch and classify steps in December 2026.
+- Tests for the two plan builders were added in December 2026, after publication.
 
 ## License
 
