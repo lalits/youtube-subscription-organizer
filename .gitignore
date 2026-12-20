@@ -1,0 +1,15 @@
+# OAuth client and token files: never commit these
+secrets/
+client_secret*.json
+*token*.json
+google_oauth_*.json
+
+# Personal data: subscription lists, ratings, generated plans
+data/
+out/
+plan.json
+
+# Python and OS noise
+__pycache__/
+*.pyc
+.DS_Store
