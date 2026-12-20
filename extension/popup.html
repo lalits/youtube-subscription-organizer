@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Bookmark plan applier</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <h1>Bookmark plan applier</h1>
+  <p class="hint">Adds folders and bookmarks from a plan file. It never moves or deletes anything.
+    <a href="popup.html" target="_blank" id="open-tab">Open in a tab</a></p>
+
+  <label for="file">1. Plan file (JSON)</label>
+  <input type="file" id="file" accept=".json,application/json">
+
+  <label for="root">2. Add under</label>
+  <select id="root"></select>
+
+  <h2>3. Dry run</h2>
+  <div id="summary" class="box">Pick a plan file to see what it would do.</div>
+  <details id="d-folders" hidden><summary>Folders to create</summary><ul id="l-folders"></ul></details>
+  <details id="d-add" hidden><summary>Bookmarks to add</summary><ul id="l-add"></ul></details>
+  <details id="d-skip" hidden><summary>Skipped</summary><ul id="l-skip"></ul></details>
+
+  <button id="apply" disabled>4. Apply</button>
+
+  <h2>Log</h2>
+  <pre id="log" class="box"></pre>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

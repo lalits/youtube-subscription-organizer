@@ -17,7 +17,7 @@ flowchart TD
     G["Curated note, saved videos,<br/>ratings from prompts/yt_prompt.txt"] --> H["4. plans/build_curated_plan.py<br/>add-only plan, skips existing bookmarks"]
     F --> H
     H --> I["curated_plan.json"]
-    D --> J["5. Apply plan to Chrome bookmarks<br/>small unpacked extension<br/>(not in repo)"]
+    D --> J["5. extension/<br/>applies a plan to Chrome bookmarks<br/>add-only, dry run first"]
     I --> J
 ```
 
@@ -33,13 +33,13 @@ flowchart TD
 | Prompt for sorting an existing bookmark folder one level deeper | Yes, as a template | `prompts/leaf_prompt.txt`. Nothing in this repo consumes its output. |
 | Building the subscriptions folder plan from ratings | Yes | `plans/build_subs_plan.py` |
 | Building the add-only plan for curated channels, playlists and saved videos | Yes | `plans/build_curated_plan.py` |
-| Applying a plan to Chrome bookmarks | No | A throwaway unpacked extension did this. It is described below, not included. |
+| Applying a plan to Chrome bookmarks | Yes, rewritten | `extension/`, an unpacked Chrome extension. The throwaway extension used in the original run is not included; this is a December 2026 rewrite that reads any plan file. |
 | Real subscription lists and ratings | No | Personal data. `examples/` holds a small made-up data set instead. |
-| Tests | Yes, for fetch, classify and the two plan builders | `python3 -m unittest discover -s tests`. No token or network needed. |
+| Tests | Yes, for fetch, classify, the two plan builders and the extension | `python3 -m unittest discover -s tests` and `cd extension && node --test`. No token or network needed. |
 
 ## Requirements
 
-Python 3 and its standard library. No packages to install. Developed on macOS; the only macOS-specific part is the default path of the Chrome bookmarks file, which you can override.
+Python 3 and its standard library. No packages to install. The extension needs Chrome or another Chromium browser; Node.js is needed only to run the extension's tests. Developed on macOS; the only macOS-specific part is the default path of the Chrome bookmarks file, which you can override.
 
 ## Usage with the example data
 
@@ -280,15 +280,39 @@ The topic list in the tier A definition and the `plan` list in `yt_prompt.txt` d
 
 ## Applying a plan to Chrome bookmarks
 
-Chrome has no command-line way to add bookmarks to a running profile, and editing the `Bookmarks` file by hand is fragile when sync is on. The original run used a throwaway unpacked extension instead. It is not included, but it is small:
+Chrome has no command-line way to add bookmarks to a running profile, and editing the `Bookmarks` file by hand is fragile when sync is on. The original run used a throwaway unpacked extension with the plan bundled in. That one is not included. `extension/` is a new, generic one that reads any plan file.
 
-- A Manifest V3 `manifest.json` that asks for one permission, `"bookmarks"`, and declares a popup.
-- A popup with one button and a log area. The plan JSON is bundled with the extension or pasted in.
-- For each plan entry, the script starts at the bookmarks bar (`chrome.bookmarks.getTree()`, first child of the root) and walks `path`. At each level it calls `chrome.bookmarks.getChildren(parentId)`, reuses a folder with the same title if one exists, and otherwise calls `chrome.bookmarks.create({parentId, title})`.
-- In the final folder it calls `chrome.bookmarks.create({parentId, title, url})`, unless a bookmark with that URL is already there.
-- It only adds. It never moves or deletes, so running it twice does no harm.
+What it does:
 
-To run such an extension: open `chrome://extensions`, turn on Developer mode, choose "Load unpacked", pick the folder, click the button once, check the log, then remove the extension.
+- Asks for one permission, `"bookmarks"`. It has no background script, loads no remote code and makes no network requests.
+- Reads a plan file you pick: a JSON list of `{"path": [...], "title": ..., "url": ...}`, which is what both builders write. The curated builder's extra `"op": "create"` key is accepted.
+- Checks the whole file first. If any entry is malformed (no path, empty folder name, a url that is not http or https, an `op` other than `create`), it lists the problems and applies nothing.
+- Shows a dry run: folders it would create, bookmarks it would add, and entries it would skip because the url is already in the target folder or repeated in the plan.
+- On Apply, walks each `path` under the root you chose (Bookmarks bar or Other bookmarks), reuses a folder with the same name where one exists and creates it otherwise, then adds the bookmark unless that url is already in that folder.
+- Only adds. The only bookmark calls it makes are `getTree`, `getChildren` and `create`. It never moves, renames or deletes, so applying the same plan twice changes nothing the second time.
+- Writes a log line for every folder created and every bookmark added, skipped or failed.
+
+Load and use it:
+
+1. Build a plan, for example `python3 plans/build_subs_plan.py --data-dir examples/subscriptions --out out/subs_plan.json`.
+2. Open `chrome://extensions`, turn on Developer mode, choose "Load unpacked" and pick the `extension/` folder of this repo.
+3. Click the extension's toolbar icon (it may be behind the puzzle-piece menu). In the popup, click "Open in a tab". A popup closes as soon as it loses focus, which on some systems includes opening the file dialog, and a large plan takes a while to apply; a tab stays open.
+4. Pick the plan file, choose the root, and read the dry run.
+5. Click Apply and read the log.
+6. Remove the extension when you are done, or leave it disabled.
+
+To try it without touching your real bookmarks, use a separate Chrome profile.
+
+Files:
+
+| File | Role |
+| --- | --- |
+| `manifest.json` | Manifest V3, `bookmarks` permission, popup |
+| `planner.js` | Plan validation and the dry-run diff. No `chrome.*` calls. |
+| `apply.js` | The add-only apply loop, written against a small API object so a fake can stand in for `chrome.bookmarks` |
+| `popup.html`, `popup.css`, `popup.js` | The page and its wiring |
+| `tests/` | `node --test` tests for `planner.js` and `apply.js` |
+| `package.json` | Marks the folder as ES modules for Node. No dependencies. |
 
 ## Limitations
 
@@ -301,11 +325,12 @@ To run such an extension: open `chrome://extensions`, turn on Developer mode, ch
 - The token file is plain JSON on disk with default permissions.
 - `yt.py` refreshes the token at import time and has no paging, retry or error handling.
 - Tests cover the fetch and classify steps and the two plan builders, the builders only with the example data and small made-up inputs. The live API path is not exercised: `channels.list` has only been run against a fake API, and the `channels_to_follow.json` source, the OAuth script and `yt.py` are not tested.
+- The extension matches folders by exact name and bookmarks by url within the target folder only. A url that is already bookmarked in a different folder is added again. Use `plans/build_curated_plan.py`, which checks the whole bookmarks file, when that matters.
+- The extension has been tested with its unit tests and in an automated headless Chromium 145 with an empty profile, opened as a tab, using the two example plans. It has not been tried as a toolbar popup, in a profile with sync on, or with a plan of more than a few entries.
 
 ## Roadmap
 
 - Move category and folder tables out of the code into a config file.
-- Include a generic plan-applier extension that reads any plan file.
 - Later: a small UI to review and correct ratings before a plan is applied.
 
 ## History
@@ -318,6 +343,7 @@ To run such an extension: open `chrome://extensions`, turn on Developer mode, ch
 - The fetch and classify steps were written in December 2026 to replace the unsaved originals. They are new code with new dates, not a recovery of what ran in October.
 - Channel descriptions were added to the fetch and classify steps in December 2026.
 - Tests for the two plan builders were added in December 2026, after publication.
+- The plan-applier extension was written in December 2026 to replace the throwaway one from the original run, which is not included. It is new code, not a recovery.
 
 ## License
 

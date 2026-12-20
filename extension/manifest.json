@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Bookmark plan applier",
+  "version": "0.1.0",
+  "description": "Adds the folders and bookmarks listed in a plan JSON file. Add-only: it never moves or deletes a bookmark.",
+  "permissions": ["bookmarks"],
+  "action": {
+    "default_title": "Apply a bookmark plan",
+    "default_popup": "popup.html"
+  }
+}
