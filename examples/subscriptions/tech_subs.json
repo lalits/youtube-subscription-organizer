@@ -1,0 +1,5 @@
+[
+  {"id": "UCexample000000000000001", "title": "Example Distributed Systems Channel", "category": "Distributed systems", "tier": "A"},
+  {"id": "UCexample000000000000002", "title": "Example Python Tutorials", "category": "Programming", "tier": "C"},
+  {"id": "UCexample000000000000003", "title": "Example Kubernetes Weekly", "category": "Cloud and DevOps", "tier": "B"}
+]

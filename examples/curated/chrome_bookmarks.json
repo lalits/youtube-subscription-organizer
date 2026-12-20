@@ -1,0 +1,18 @@
+{
+  "roots": {
+    "bookmark_bar": {
+      "type": "folder",
+      "name": "Bookmarks bar",
+      "children": [
+        {
+          "type": "folder",
+          "name": "Learning",
+          "children": [
+            {"type": "url", "name": "Example Kubernetes Weekly", "url": "https://www.youtube.com/channel/UCexample000000000000003"}
+          ]
+        }
+      ]
+    },
+    "other": {"type": "folder", "name": "Other bookmarks", "children": []}
+  }
+}

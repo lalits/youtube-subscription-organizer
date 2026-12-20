@@ -1,0 +1,7 @@
+[
+  {"id": 1, "tier": "A", "plan": "Distributed systems theory", "note": "Clear walkthrough of leader election and log replication"},
+  {"id": 2, "tier": "B", "plan": "Concurrency", "note": "Good refresher on locks and thread pools"},
+  {"id": 3, "tier": "B", "plan": "Cooking", "note": "Useful technique video for the second goal"},
+  {"id": 4, "tier": "C", "plan": "Other", "note": ""},
+  {"id": 5, "tier": "A", "plan": "System design practice", "note": "Same playlist as in the note, dropped as a duplicate"}
+]

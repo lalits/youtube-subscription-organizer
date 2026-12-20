@@ -1,0 +1,7 @@
+[
+  {"id": 1, "title": "Example talk: consensus in practice", "channel": "Example Distributed Systems Channel", "playlist": "Watch later", "kind": "video", "yt_id": "exVideo0001"},
+  {"id": 2, "title": "Example playlist: concurrency basics", "channel": "Example Python Tutorials", "playlist": "", "kind": "saved playlist", "yt_id": "PLexample0000000003"},
+  {"id": 3, "title": "Example video: knife skills", "channel": "Example Home Cooking", "playlist": "Watch later", "kind": "video", "yt_id": "exVideo0002"},
+  {"id": 4, "title": "Example funny clip", "channel": "Example Unrated Channel", "playlist": "Watch later", "kind": "video", "yt_id": "exVideo0003"},
+  {"id": 5, "title": "Example System Design Walkthroughs", "channel": "Example Python Tutorials", "playlist": "", "kind": "saved playlist", "yt_id": "PLexample0000000002"}
+]

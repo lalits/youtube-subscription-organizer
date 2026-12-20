@@ -1,0 +1,13 @@
+{
+  "entries": [
+    {"channel_id": "UCexample000000000000001", "title": "Example Distributed Systems Channel"},
+    {"channel_id": "UCexample000000000000002", "title": "Example Python Tutorials"},
+    {"channel_id": "UCexample000000000000003", "title": "Example Kubernetes Weekly"},
+    {"channel_id": "UCexample000000000000004", "title": "Example Physics Channel"},
+    {"channel_id": "UCexample000000000000005", "title": "Example Home Cooking"},
+    {"channel_id": "UCexample000000000000006", "title": "Example Travel Diaries"},
+    {"channel_id": "UCexample000000000000007", "title": "Example Guitar Lessons"},
+    {"channel_id": "UCexample000000000000008", "title": "Example Gym Workouts"},
+    {"channel_id": "UCexample000000000000009", "title": "Example Unrated Channel"}
+  ]
+}
