@@ -1,13 +1,13 @@
 {
   "entries": [
-    {"channel_id": "UCexample000000000000001", "title": "Example Distributed Systems Channel"},
-    {"channel_id": "UCexample000000000000002", "title": "Example Python Tutorials"},
-    {"channel_id": "UCexample000000000000003", "title": "Example Kubernetes Weekly"},
-    {"channel_id": "UCexample000000000000004", "title": "Example Physics Channel"},
-    {"channel_id": "UCexample000000000000005", "title": "Example Home Cooking"},
-    {"channel_id": "UCexample000000000000006", "title": "Example Travel Diaries"},
+    {"channel_id": "UCexample000000000000001", "title": "Example Distributed Systems Channel", "description": "University lectures on replication, consensus and fault tolerance. New lecture every week during term."},
+    {"channel_id": "UCexample000000000000002", "title": "Example Python Tutorials", "description": "Short beginner tutorials: variables, loops, functions and small projects in Python."},
+    {"channel_id": "UCexample000000000000003", "title": "Example Kubernetes Weekly", "description": "Operating clusters in production: upgrades, networking, autoscaling and incident reviews."},
+    {"channel_id": "UCexample000000000000004", "title": "Example Physics Channel", "description": "Experiments and explanations from classical mechanics to quantum physics, for curious people."},
+    {"channel_id": "UCexample000000000000005", "title": "Example Home Cooking", "description": "Weeknight recipes, knife skills and kitchen basics from a home cook."},
+    {"channel_id": "UCexample000000000000006", "title": "Example Travel Diaries", "description": "Slow travel by train across small towns, with budgets and route notes."},
     {"channel_id": "UCexample000000000000007", "title": "Example Guitar Lessons"},
-    {"channel_id": "UCexample000000000000008", "title": "Example Gym Workouts"},
+    {"channel_id": "UCexample000000000000008", "title": "Example Gym Workouts", "description": "Strength training programs and form checks for beginners."},
     {"channel_id": "UCexample000000000000009", "title": "Example Unrated Channel"}
   ]
 }
