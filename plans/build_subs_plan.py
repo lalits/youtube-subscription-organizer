@@ -1,9 +1,22 @@
-import json,os
-D=os.path.expanduser("~/.assistant/resources/channels/")
-full=json.load(open(D+"feed_channels.json"))["entries"]
-tech={x["id"]:x for x in json.load(open(D+"tech_subs.json"))}
+"""Build a bookmark folder plan from a subscription list and its LLM ratings.
+
+Reads from --data-dir:
+  feed_channels.json     {"entries": [{"channel_id", "title"}, ...]}  (yt-dlp -J --flat-playlist shape)
+  tech_subs.json         [{"id", "category", "tier": "A"|"B"|"C"}, ...]
+  nontech_*.out.json     {"<channel id>": "<category>", ...}, one file per classification batch
+Writes --out: a JSON list of {"path": [folder, ...], "title", "url"}.
+"""
+import argparse,glob,json,os
+REPO=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ap=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
+ap.add_argument("--data-dir",default=os.environ.get("YT_DATA_DIR",os.path.join(REPO,"data","subscriptions")),help="folder with the input files (default: $YT_DATA_DIR or data/subscriptions)")
+ap.add_argument("--out",default=os.path.join(REPO,"out","subs_plan.json"),help="plan file to write (default: out/subs_plan.json)")
+args=ap.parse_args()
+D=os.path.expanduser(args.data_dir)
+full=json.load(open(os.path.join(D,"feed_channels.json")))["entries"]
+tech={x["id"]:x for x in json.load(open(os.path.join(D,"tech_subs.json")))}
 cat={}
-for f in ["nontech_1.out.json","nontech_2.out.json"]: cat.update(json.load(open(D+f)))
+for f in sorted(glob.glob(os.path.join(D,"nontech_*.out.json"))): cat.update(json.load(open(f)))
 ROOT="YouTube subscriptions"
 GROUP={ # non-tech category -> top group
  "Travel and places":"Hobbies and outdoors","Hiking and camping":"Hobbies and outdoors","Cycling":"Hobbies and outdoors","Sports":"Hobbies and outdoors","Fitness":"Hobbies and outdoors","Photography and filmmaking":"Hobbies and outdoors","Cars and vehicles":"Hobbies and outdoors",
@@ -24,7 +37,8 @@ for e in full:
         g=GROUP.get(c,"Other"); path=[ROOT,g] if g=="Other" else [ROOT,g,c]
     plan.append({"path":path,"title":title,"url":url})
 plan.sort(key=lambda o:(o["path"],o["title"].lower()))
-json.dump(plan,open(os.path.expanduser("~/Downloads/bookmark-youtube-subs/plan.json"),"w"),indent=0)
+OUT=os.path.expanduser(args.out); os.makedirs(os.path.dirname(os.path.abspath(OUT)),exist_ok=True)
+json.dump(plan,open(OUT,"w"),indent=0)
 from collections import Counter
 for k,v in sorted(Counter(" / ".join(o["path"][1:3]) for o in plan).items()): print(v,k)
 print("total",len(plan),"uncategorized",miss)

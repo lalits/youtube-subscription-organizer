@@ -1,11 +1,19 @@
 #!/usr/bin/env python3
-"""Separate read-only YouTube consent for the personal Google account (cannot be combined with drive.file)."""
+"""Separate read-only YouTube consent for the personal Google account (cannot be combined with drive.file).
+
+Paths and port come from the environment (see README):
+  YT_SECRETS_DIR  folder holding the OAuth files (default ~/.config/youtube-subscription-organizer)
+  YT_CLIENT_FILE  OAuth client JSON, "Desktop app" type (default $YT_SECRETS_DIR/client_secret.json)
+  YT_TOKEN_FILE   where the token is written (default $YT_SECRETS_DIR/token_youtube.json)
+  YT_OAUTH_PORT   local redirect port (default 8918)
+  YT_LOGIN_HINT   optional account email to preselect on the consent screen
+"""
 import json, os, urllib.request, urllib.parse, http.server, sys, time
 
-SECRETS = os.path.expanduser('~/.assistant/secrets')
-TOKEN_FILE = f'{SECRETS}/google_oauth_token_youtube.json'
-CLIENT_FILE = f'{SECRETS}/google_oauth_client_personal.json'
-PORT = 8918
+SECRETS = os.path.expanduser(os.environ.get('YT_SECRETS_DIR', '~/.config/youtube-subscription-organizer'))
+TOKEN_FILE = os.environ.get('YT_TOKEN_FILE', f'{SECRETS}/token_youtube.json')
+CLIENT_FILE = os.environ.get('YT_CLIENT_FILE', f'{SECRETS}/client_secret.json')
+PORT = int(os.environ.get('YT_OAUTH_PORT', '8918'))
 
 client = json.load(open(CLIENT_FILE))['installed']
 
@@ -13,14 +21,17 @@ client = json.load(open(CLIENT_FILE))['installed']
 SCOPES = 'https://www.googleapis.com/auth/youtube.readonly'
 
 redirect_uri = f'http://localhost:{PORT}'
-auth_url = 'https://accounts.google.com/o/oauth2/auth?' + urllib.parse.urlencode({
+params = {
     'client_id': client['client_id'],
     'redirect_uri': redirect_uri,
     'response_type': 'code',
     'scope': SCOPES,
     'access_type': 'offline',
     'prompt': 'consent',
-})
+}
+if os.environ.get('YT_LOGIN_HINT'):
+    params['login_hint'] = os.environ['YT_LOGIN_HINT']
+auth_url = 'https://accounts.google.com/o/oauth2/auth?' + urllib.parse.urlencode(params)
 print('AUTH_URL:', auth_url, flush=True)
 
 code_holder = {}
