@@ -192,6 +192,7 @@ The model is a setting. Any OpenAI-compatible chat endpoint works:
 | `LLM_BASE_URL` | `http://127.0.0.1:11434/v1` | A local [Ollama](https://ollama.com) server by default |
 | `LLM_MODEL` | `gemma4:12b` | Model name as the endpoint knows it |
 | `LLM_API_KEY` | not set | Sent as a Bearer token when set |
+| `LLM_REASONING_EFFORT` | not set | Sent as `reasoning_effort` when set, for example `none` or `low`. Not sent otherwise. |
 | `YT_OWNER_PROFILE` | a generic sentence | Same as `--profile` |
 
 What it does:
@@ -209,7 +210,9 @@ Then build the plan:
 python3 plans/build_subs_plan.py
 ```
 
-The classifier sees a channel's title and the start of its description, not its videos. A description says what a channel is about in its own words, which helps with channels the model does not recognise, but it says little about quality, so expect to correct some tiers by hand in `ratings.json`. Descriptions make each request several times larger: 40 channels with full 300-character descriptions are roughly 12,000 characters of input. If your model or server has a small context window, lower `--batch`. To change the folders, edit `classify/categories.json` and the `GROUP` table in `plans/build_subs_plan.py` together; a test checks that they agree.
+The classifier sees a channel's title and the start of its description, not its videos. A description says what a channel is about in its own words, which helps with channels the model does not recognise, but it says little about quality, so expect to correct some tiers by hand in `ratings.json`. Descriptions make each request several times larger: 40 channels with full 300-character descriptions are roughly 12,000 characters of input. If your model or server has a small context window, lower `--batch`.
+
+Reasoning models: in a trial with the nine example channels, the default `gemma4:12b` on Ollama spent both 300-second attempts thinking and returned nothing. With `LLM_REASONING_EFFORT=none` the same request came back in under 10 seconds with all nine channels rated, valid on the first attempt. If a run reports `request failed: timed out`, set this variable first. To change the folders, edit `classify/categories.json` and the `GROUP` table in `plans/build_subs_plan.py` together; a test checks that they agree.
 
 ## Rating scheme
 
@@ -291,6 +294,7 @@ To run such an extension: open `chrome://extensions`, turn on Developer mode, ch
 
 - The YouTube Data API did not return the full list. `subscriptions.list` stopped at about 1,000 results per ordering, and the account had about 1,600 subscriptions. The workaround was to dump `https://www.youtube.com/feed/channels` with yt-dlp using browser cookies (a flat playlist dump as JSON, which is the `feed_channels.json` shape). `fetch/fetch_subscriptions.py --source ytdlp` now does this; it has unit tests but has not been run against a live account since it was rewritten.
 - The original classification run is not reproducible: its prompt and model settings were not saved. The rewritten classifier is a different prompt and will give different ratings.
+- The classifier with descriptions has been run against a live model once, on the nine made-up example channels. It has not been run on a real subscription list, so nothing is known yet about how much descriptions improve the ratings.
 - The classifier sees channel titles and trimmed descriptions, not videos. A channel's description is written by the channel and is sent to the model as is; the prompt tells the model to ignore instructions inside it, which is a request, not a guarantee. The answer is still checked against the allowed categories and tiers.
 - Category tables, folder names and a few title-based overrides are hardcoded in the two builders.
 - The curated builder's note format is one specific Markdown convention.

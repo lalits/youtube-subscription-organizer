@@ -5,6 +5,8 @@ Talks to any OpenAI-compatible chat endpoint, so the model is a setting, not a c
   LLM_BASE_URL   default http://127.0.0.1:11434/v1  (a local Ollama server)
   LLM_MODEL      default gemma4:12b
   LLM_API_KEY    optional; sent as a Bearer token when set
+  LLM_REASONING_EFFORT  optional; sent as "reasoning_effort" when set (for example none or low).
+                 Some local reasoning models think for minutes on this task; "none" stops that.
 
 Reads   <data-dir>/feed_channels.json     {"entries": [{"channel_id", "title", "description"}]}
                                           "description" is optional; when present it is sent to the model
@@ -29,11 +31,17 @@ def build_prompt(template, profile, cats):
             .replace("{{OTHER_CATEGORIES}}", "; ".join(cats["other"])))
 
 
-def http_chat(base_url, model, api_key=None, timeout=300):
-    """Return chat(system, user) -> text for an OpenAI-compatible endpoint."""
+def http_chat(base_url, model, api_key=None, timeout=300, reasoning_effort=None):
+    """Return chat(system, user) -> text for an OpenAI-compatible endpoint.
+
+    `reasoning_effort` is passed through only when given, so endpoints that do not know the
+    field never see it.
+    """
     def chat(system, user):
         body = {"model": model, "temperature": 0, "response_format": {"type": "json_object"},
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+        if reasoning_effort:
+            body["reasoning_effort"] = reasoning_effort
         headers = {"Content-Type": "application/json"}
         if api_key:
             headers["Authorization"] = "Bearer " + api_key
@@ -170,7 +178,8 @@ def main(argv=None):
     with_desc = sum(1 for e in entries if model_input(e, args.descriptions).get("description"))
     print("model %s at %s, %d channels (%d with a description), %d already rated"
           % (model, base, len(entries), with_desc, sum(e["channel_id"] in ratings for e in entries)))
-    left = classify(entries, http_chat(base, model, os.environ.get("LLM_API_KEY")), system, cats, ratings,
+    chat = http_chat(base, model, os.environ.get("LLM_API_KEY"), reasoning_effort=os.environ.get("LLM_REASONING_EFFORT"))
+    left = classify(entries, chat, system, cats, ratings,
                     batch=args.batch, save=save, descriptions=args.descriptions)
 
     tech, other = outputs(entries, ratings)

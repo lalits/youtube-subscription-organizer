@@ -30,6 +30,41 @@ class Scripted:
         return r
 
 
+class HttpChatTests(unittest.TestCase):
+    """Checks the request that would be sent, with urlopen replaced so nothing leaves the machine."""
+    def sent_by(self, **kw):
+        seen = {}
+
+        class Response:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self, *a): return json.dumps({"choices": [{"message": {"content": "the reply"}}]}).encode()
+
+        def fake_urlopen(req, timeout=None):
+            seen.update(url=req.full_url, body=json.loads(req.data), auth=req.get_header("Authorization"))
+            return Response()
+
+        real, cc.urllib.request.urlopen = cc.urllib.request.urlopen, fake_urlopen
+        try:
+            self.assertEqual(cc.http_chat("http://model.invalid/v1/", "some-model", **kw)("sys", "user"), "the reply")
+        finally:
+            cc.urllib.request.urlopen = real
+        return seen
+
+    def test_request_shape(self):
+        seen = self.sent_by()
+        self.assertEqual(seen["url"], "http://model.invalid/v1/chat/completions")
+        self.assertEqual(seen["body"]["model"], "some-model")
+        self.assertEqual([m["content"] for m in seen["body"]["messages"]], ["sys", "user"])
+        self.assertIsNone(seen["auth"])
+        self.assertNotIn("reasoning_effort", seen["body"])
+
+    def test_key_and_reasoning_effort_are_sent_only_when_set(self):
+        seen = self.sent_by(api_key="k", reasoning_effort="none")
+        self.assertEqual(seen["auth"], "Bearer k")
+        self.assertEqual(seen["body"]["reasoning_effort"], "none")
+
+
 class ParseTests(unittest.TestCase):
     def test_plain_object(self):
         self.assertEqual(len(cc.parse_reply(reply(("UC1", "other", "Music", None)))), 1)
