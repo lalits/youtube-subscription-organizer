@@ -4,13 +4,13 @@ Small scripts that turn a large YouTube subscription list into an organized tree
 An LLM rates and classifies each channel, and the scripts here turn those ratings into a "bookmark plan": a JSON list that says which folder each channel, playlist or video belongs in.
 A second builder does the same for a hand-curated list of channels, playlists and saved videos, and leaves out anything that is already bookmarked.
 
-This is a cleaned-up set of one-off scripts, not a finished tool. Some steps of the original run were typed by hand and never saved. The table below says exactly which.
+This started as a set of one-off scripts. Two steps of the original run (fetching the list and classifying it) were typed by hand and never saved; they were written again in December 2026 and are marked as such below.
 
 ## Flow
 
 ```mermaid
 flowchart TD
-    A["1. Fetch subscriptions<br/>yt-dlp on /feed/channels<br/>(not in repo)"] --> B["2. Classify channels with an LLM<br/>(driver and channel prompt not in repo)"]
+    A["1. fetch/fetch_subscriptions.py<br/>YouTube API or yt-dlp"] --> B["2. classify/classify_channels.py<br/>any OpenAI-compatible model"]
     B --> C["3. plans/build_subs_plan.py<br/>ratings to folder plan"]
     C --> D["subs_plan.json"]
     E["auth/youtube_reauth.py<br/>read-only OAuth token"] --> F["yt.py<br/>YouTube Data API helper"]
@@ -27,15 +27,15 @@ flowchart TD
 | --- | --- | --- |
 | OAuth consent for a read-only YouTube token | Yes | `auth/youtube_reauth.py` |
 | Token refresh and a thin `GET youtube/v3/<path>` wrapper | Yes | `yt.py` |
-| Fetching the full subscription list | No | Run by hand with yt-dlp against `/feed/channels`. The command was not saved. See Limitations. |
-| Classifying subscribed channels with an LLM | No | The driver and the channel prompt were one-off and not saved. The scheme they produced is described under Rating scheme. |
+| Fetching the full subscription list | Yes, rewritten | `fetch/fetch_subscriptions.py`. The original command was not saved; this is a December 2026 rewrite. |
+| Classifying subscribed channels with an LLM | Yes, rewritten | `classify/classify_channels.py` and `prompts/channel_prompt.txt`. Also a December 2026 rewrite, not the original run. |
 | Prompt for rating saved videos | Yes, as a template | `prompts/yt_prompt.txt` |
 | Prompt for sorting an existing bookmark folder one level deeper | Yes, as a template | `prompts/leaf_prompt.txt`. Nothing in this repo consumes its output. |
 | Building the subscriptions folder plan from ratings | Yes | `plans/build_subs_plan.py` |
 | Building the add-only plan for curated channels, playlists and saved videos | Yes | `plans/build_curated_plan.py` |
 | Applying a plan to Chrome bookmarks | No | A throwaway unpacked extension did this. It is described below, not included. |
 | Real subscription lists and ratings | No | Personal data. `examples/` holds a small made-up data set instead. |
-| Tests | No | See Roadmap. |
+| Tests | Yes, for the two rewritten steps | `python3 -m unittest discover -s tests` |
 
 ## Requirements
 
@@ -159,9 +159,58 @@ from yt import get          # importing refreshes the access token (one network 
 me = get("channels", part="snippet", mine="true")
 ```
 
+## Fetch and classify your own subscriptions
+
+These two steps need a Google token (see Setup) and a model to talk to.
+
+### 1. Fetch
+
+```
+python3 fetch/fetch_subscriptions.py --source api
+```
+
+Writes `data/subscriptions/feed_channels.json`.
+
+| `--source` | How | Trade-off |
+| --- | --- | --- |
+| `api` (default) | YouTube Data API with the read-only token. Walks all three orderings (alphabetical, relevance, unread) and merges them. | Official, but each ordering stops at about 1,000 results, so very large lists can come back incomplete. |
+| `ytdlp` | Runs `yt-dlp` on `/feed/channels` with your browser's cookies (`--browser chrome` by default). | Returns everything. Needs yt-dlp installed and a signed-in browser. |
+| `both` | Runs both and merges by channel id. | Slowest, most complete. |
+
+### 2. Classify
+
+```
+python3 classify/classify_channels.py --profile "Backend engineer, learning distributed systems"
+```
+
+The model is a setting. Any OpenAI-compatible chat endpoint works:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `LLM_BASE_URL` | `http://127.0.0.1:11434/v1` | A local [Ollama](https://ollama.com) server by default |
+| `LLM_MODEL` | `gemma4:12b` | Model name as the endpoint knows it |
+| `LLM_API_KEY` | not set | Sent as a Bearer token when set |
+| `YT_OWNER_PROFILE` | a generic sentence | Same as `--profile` |
+
+What it does:
+
+- Sends channels in batches (`--batch`, default 40) with `prompts/channel_prompt.txt` and the allowed categories from `classify/categories.json`.
+- Checks every answer. Unknown ids, missing ids, categories outside the lists and bad tiers are rejected, and only those channels are asked again, once.
+- Saves progress to `ratings.json` after each batch, so an interrupted run continues where it stopped and a rerun only asks about unrated channels.
+- Writes `tech_subs.json` and `nontech_1.out.json`, which `plans/build_subs_plan.py` reads. Channels still unrated land in "Other".
+- `--limit 20` rates only the first 20, for a cheap trial.
+
+Then build the plan:
+
+```
+python3 plans/build_subs_plan.py
+```
+
+The classifier only sees channel titles. A small local model recognises well-known channels and guesses the rest from the name, so expect to correct some by hand in `ratings.json`. To change the folders, edit `classify/categories.json` and the `GROUP` table in `plans/build_subs_plan.py` together; a test checks that they agree.
+
 ## Rating scheme
 
-The scripts do not call an LLM. They consume JSON files that an LLM wrote. The prompts were pasted into an LLM agent that could read an input file and write an output file, with `INPUT` and `OUTPUT` replaced by paths.
+The plan builders do not call an LLM. They consume JSON files that an LLM wrote. In the original run the prompts were pasted into an LLM agent that could read an input file and write an output file, with `INPUT` and `OUTPUT` replaced by paths. `classify/classify_channels.py` now does the channel step directly.
 
 ### Subscribed channels
 
@@ -193,7 +242,7 @@ Groups and categories in the published `GROUP` table:
 
 The original list had about 35 categories fitted to my own subscriptions. The published list is a generic replacement of similar shape. Edit `GROUP` to fit yours, and use the same names in your classification prompt.
 
-The prompt that classified channels was not saved. `prompts/yt_prompt.txt` is the closest surviving example of the style: same tiers, strict by default, JSON out.
+The prompt that classified channels in the original run was not saved. `prompts/channel_prompt.txt` is a new prompt written for `classify_channels.py`, in the style of `prompts/yt_prompt.txt`: same tiers, strict by default, JSON out.
 
 ### Saved videos (`prompts/yt_prompt.txt`)
 
@@ -237,18 +286,18 @@ To run such an extension: open `chrome://extensions`, turn on Developer mode, ch
 
 ## Limitations
 
-- The YouTube Data API did not return the full list. `subscriptions.list` stopped at about 1,000 results per ordering, and the account had about 1,600 subscriptions. The workaround was to dump `https://www.youtube.com/feed/channels` with yt-dlp using browser cookies (a flat playlist dump as JSON, which is the `feed_channels.json` shape). That command was run by hand and is not in the repo.
-- The classification step is not reproducible from this repo: no driver, no channel prompt, no model settings.
+- The YouTube Data API did not return the full list. `subscriptions.list` stopped at about 1,000 results per ordering, and the account had about 1,600 subscriptions. The workaround was to dump `https://www.youtube.com/feed/channels` with yt-dlp using browser cookies (a flat playlist dump as JSON, which is the `feed_channels.json` shape). `fetch/fetch_subscriptions.py --source ytdlp` now does this; it has unit tests but has not been run against a live account since it was rewritten.
+- The original classification run is not reproducible: its prompt and model settings were not saved. The rewritten classifier is a different prompt and will give different ratings.
+- The classifier sees only channel titles, not descriptions or videos.
 - Category tables, folder names and a few title-based overrides are hardcoded in the two builders.
 - The curated builder's note format is one specific Markdown convention.
 - The token file is plain JSON on disk with default permissions.
 - `yt.py` refreshes the token at import time and has no paging, retry or error handling.
-- No tests.
+- Tests cover the fetch and classify steps only, not the two plan builders. The live API path is not exercised by the tests.
 
 ## Roadmap
 
-- Save the fetch step as a script (yt-dlp dump to `feed_channels.json`).
-- Save the classification step as a script, with a configurable model and provider.
+- Give the classifier channel descriptions, not only titles.
 - Move category and folder tables out of the code into a config file.
 - Include a generic plan-applier extension that reads any plan file.
 - Add tests for the two builders using the example data.
@@ -261,6 +310,7 @@ To run such an extension: open `chrome://extensions`, turn on Developer mode, ch
 - The first two commits contain the original files. Their author date is the original file modification date, 5 October 2026 (one commit for the files written in the early morning, one for the files written that evening). Their commit date is the publication date. Later commits are dated when they were made.
 - Personal details and data were removed before publishing. Prompts that described me became templates with placeholders, personal category and folder names were replaced with generic ones, private paths and the account address were removed, and no real subscription data or ratings are included. Apart from that and the file moves, the first two commits are the original code.
 - The path and argument handling, the example data and this README were added at publication.
+- The fetch and classify steps were written in December 2026 to replace the unsaved originals. They are new code with new dates, not a recovery of what ran in October.
 
 ## License
 
