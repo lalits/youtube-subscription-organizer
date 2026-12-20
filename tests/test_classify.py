@@ -1,4 +1,4 @@
-import json, os, re, sys, unittest
+import json, os, re, subprocess, sys, tempfile, unittest
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "classify"))
 import classify_channels as cc
@@ -19,9 +19,10 @@ def reply(*rows):
 class Scripted:
     """A fake model: returns the next canned reply and records what it was asked."""
     def __init__(self, *replies):
-        self.replies, self.asked = list(replies), []
+        self.replies, self.asked, self.rows = list(replies), [], []
 
     def __call__(self, system, user):
+        self.rows.append(json.loads(user))
         self.asked.append([c["id"] for c in json.loads(user)])
         r = self.replies.pop(0)
         if isinstance(r, Exception):
@@ -100,6 +101,64 @@ class ClassifyTests(unittest.TestCase):
         model = Scripted(reply(("UC1", "other", "Music", None)), reply(("UC2", "other", "Music", None)))
         cc.classify(ENTRIES[:2], model, "sys", CATS, {}, batch=1, save=lambda r: saved.append(len(r)), log=lambda *_: None)
         self.assertEqual(saved, [1, 2])
+
+
+class DescriptionTests(unittest.TestCase):
+    ENTRIES = [{"channel_id": "UC1", "title": "Channel 1", "description": "Lectures on storage engines."},
+               {"channel_id": "UC2", "title": "Channel 2"},
+               {"channel_id": "UC3", "title": "Channel 3", "description": "  \n "}]
+    ALL_OTHER = reply(("UC1", "other", "Other", None), ("UC2", "other", "Other", None), ("UC3", "other", "Other", None))
+
+    def test_request_includes_the_description_when_there_is_one(self):
+        model = Scripted(self.ALL_OTHER)
+        cc.classify(self.ENTRIES, model, "sys", CATS, {}, log=lambda *_: None)
+        self.assertEqual(model.rows, [[{"id": "UC1", "title": "Channel 1", "description": "Lectures on storage engines."},
+                                       {"id": "UC2", "title": "Channel 2"},
+                                       {"id": "UC3", "title": "Channel 3"}]])
+
+    def test_descriptions_can_be_switched_off(self):
+        model = Scripted(self.ALL_OTHER)
+        cc.classify(self.ENTRIES, model, "sys", CATS, {}, log=lambda *_: None, descriptions=False)
+        self.assertEqual(model.rows, [[{"id": "UC%d" % i, "title": "Channel %d" % i} for i in (1, 2, 3)]])
+
+    def test_retry_sends_the_description_again(self):
+        model = Scripted(reply(("UC2", "other", "Other", None), ("UC3", "other", "Other", None)),
+                         reply(("UC1", "tech", "Databases", "B")))
+        ratings = {}
+        cc.classify(self.ENTRIES, model, "sys", CATS, ratings, log=lambda *_: None)
+        self.assertEqual(model.rows[1], [{"id": "UC1", "title": "Channel 1", "description": "Lectures on storage engines."}])
+        self.assertEqual(ratings["UC1"]["category"], "Databases")
+
+    def test_file_without_descriptions_sends_what_it_always_did(self):
+        model = Scripted(reply(*[("UC%d" % i, "other", "Other", None) for i in range(1, 6)]))
+        cc.classify(ENTRIES, model, "sys", CATS, {}, log=lambda *_: None)
+        self.assertEqual(model.rows, [[{"id": e["channel_id"], "title": e["title"]} for e in ENTRIES]])
+
+    def test_description_does_not_leak_into_the_rating_files(self):
+        ratings = {"UC1": {"kind": "tech", "category": "Databases", "tier": "B"}, "UC2": {"kind": "other", "category": "Music"}}
+        tech, other = cc.outputs(self.ENTRIES, ratings)
+        self.assertEqual(tech, [{"id": "UC1", "title": "Channel 1", "category": "Databases", "tier": "B"}])
+        self.assertEqual(other, {"UC2": "Music"})
+
+    def test_prompt_tells_the_model_about_descriptions(self):
+        self.assertIn('"description"', read("prompts", "channel_prompt.txt"))
+
+    def test_plan_builder_accepts_a_feed_file_with_descriptions(self):
+        with tempfile.TemporaryDirectory() as d:
+            def dump(name, data):
+                with open(os.path.join(d, name), "w") as f:
+                    json.dump(data, f)
+            dump("feed_channels.json", {"entries": self.ENTRIES})
+            dump("tech_subs.json", [{"id": "UC1", "title": "Channel 1", "category": "Databases", "tier": "B"}])
+            dump("nontech_1.out.json", {"UC2": "Music"})
+            out = os.path.join(d, "plan.json")
+            r = subprocess.run([sys.executable, os.path.join(REPO, "plans", "build_subs_plan.py"), "--data-dir", d, "--out", out],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            with open(out) as f:
+                plan = json.load(f)
+        self.assertEqual(len(plan), 3)
+        self.assertTrue(all(sorted(o) == ["path", "title", "url"] for o in plan))
 
 
 class OutputTests(unittest.TestCase):
