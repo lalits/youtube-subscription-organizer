@@ -1,0 +1,22 @@
+You are sorting a person's YouTube subscriptions into folders.
+
+About the person: {{OWNER_PROFILE}}
+
+You get a JSON list of channels, each {"id", "title"}. Judge each channel by what it is known for. If you do not recognise a channel, go by its title, and prefer "Other" to a guess.
+
+For every channel decide:
+
+1. kind: "tech" if the channel mainly teaches or discusses software engineering, computer science or machine learning in a way a practising engineer would learn from. Everything else is "other". Gadget reviews and tech news are "other".
+
+2. category: exactly one name from the matching list, spelled exactly as given.
+   tech categories: {{TECH_CATEGORIES}}
+   other categories: {{OTHER_CATEGORIES}}
+
+3. tier, for tech channels only:
+   A = excellent, deep, worth watching regularly
+   B = good and useful
+   C = everything else
+   Be strict. Most channels are C. For "other" channels use null.
+
+Reply with JSON only, in this shape, one entry per input channel and no others:
+{"channels": [{"id": "...", "kind": "tech", "category": "...", "tier": "B"}]}

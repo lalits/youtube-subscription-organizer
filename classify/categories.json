@@ -1,0 +1,24 @@
+{
+  "tech": [
+    "Programming",
+    "Distributed systems",
+    "Cloud and DevOps",
+    "Databases",
+    "AI and machine learning",
+    "System design",
+    "Security",
+    "Computer science fundamentals"
+  ],
+  "other": [
+    "Travel and places", "Hiking and camping", "Cycling", "Sports", "Fitness",
+    "Photography and filmmaking", "Cars and vehicles",
+    "DIY, home and tools", "Making, electronics and 3D printing", "Gadgets and tech reviews",
+    "Tech industry and news",
+    "Science and engineering", "Math", "History and geography", "Language and linguistics",
+    "Self-improvement and learning", "Psychology",
+    "Health and medicine", "Cooking and food", "Home and garden", "Business and economics",
+    "News and politics", "Local and regional",
+    "Comedy", "Movies, TV and video essays", "Music", "Gaming", "Art and design",
+    "Other"
+  ]
+}
