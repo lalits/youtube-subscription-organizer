@@ -5,8 +5,11 @@ Talks to any OpenAI-compatible chat endpoint, so the model is a setting, not a c
   LLM_BASE_URL   default http://127.0.0.1:11434/v1  (a local Ollama server)
   LLM_MODEL      default gemma4:12b
   LLM_API_KEY    optional; sent as a Bearer token when set
+  LLM_REASONING_EFFORT  optional; sent as "reasoning_effort" when set (for example none or low).
+                 Some local reasoning models think for minutes on this task; "none" stops that.
 
-Reads   <data-dir>/feed_channels.json     {"entries": [{"channel_id", "title"}]}
+Reads   <data-dir>/feed_channels.json     {"entries": [{"channel_id", "title", "description"}]}
+                                          "description" is optional; when present it is sent to the model
 Keeps   <data-dir>/ratings.json           every decision so far; a rerun skips rated channels
 Writes  <data-dir>/tech_subs.json         [{"id", "title", "category", "tier"}]
         <data-dir>/nontech_1.out.json     {"<channel id>": "<category>"}
@@ -28,11 +31,17 @@ def build_prompt(template, profile, cats):
             .replace("{{OTHER_CATEGORIES}}", "; ".join(cats["other"])))
 
 
-def http_chat(base_url, model, api_key=None, timeout=300):
-    """Return chat(system, user) -> text for an OpenAI-compatible endpoint."""
+def http_chat(base_url, model, api_key=None, timeout=300, reasoning_effort=None):
+    """Return chat(system, user) -> text for an OpenAI-compatible endpoint.
+
+    `reasoning_effort` is passed through only when given, so endpoints that do not know the
+    field never see it.
+    """
     def chat(system, user):
         body = {"model": model, "temperature": 0, "response_format": {"type": "json_object"},
                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+        if reasoning_effort:
+            body["reasoning_effort"] = reasoning_effort
         headers = {"Content-Type": "application/json"}
         if api_key:
             headers["Authorization"] = "Bearer " + api_key
@@ -87,16 +96,24 @@ def validate(decisions, wanted_ids, cats):
     return good, problems
 
 
-def classify(entries, chat, system, cats, ratings, batch=40, retries=1, save=None, log=print):
+def model_input(entry, descriptions=True):
+    """What the model is shown for one channel. The description is included only if there is one."""
+    row = {"id": entry["channel_id"], "title": entry["title"]}
+    if descriptions and (entry.get("description") or "").strip():
+        row["description"] = entry["description"].strip()
+    return row
+
+
+def classify(entries, chat, system, cats, ratings, batch=40, retries=1, save=None, log=print, descriptions=True):
     """Rate every entry not already in `ratings` (mutated in place). Returns ids left unrated."""
     todo = [e for e in entries if e["channel_id"] not in ratings]
     left = []
     for i in range(0, len(todo), batch):
-        pending = {e["channel_id"]: e["title"] for e in todo[i:i + batch]}
+        pending = {e["channel_id"]: model_input(e, descriptions) for e in todo[i:i + batch]}
         for attempt in range(retries + 1):
             if not pending:
                 break
-            user = json.dumps([{"id": k, "title": v} for k, v in pending.items()], ensure_ascii=False)
+            user = json.dumps(list(pending.values()), ensure_ascii=False)
             try:
                 reply = chat(system, user)
             except Exception as e:  # network or server error: count as a failed attempt
@@ -133,6 +150,8 @@ def main(argv=None):
                     help="one or two sentences about you (default: $YT_OWNER_PROFILE)")
     ap.add_argument("--batch", type=int, default=40, help="channels per request (default: 40)")
     ap.add_argument("--limit", type=int, default=0, help="rate at most this many channels, for a trial run")
+    ap.add_argument("--no-descriptions", dest="descriptions", action="store_false",
+                    help="send titles only, even when feed_channels.json has descriptions")
     args = ap.parse_args(argv)
 
     d = os.path.expanduser(args.data_dir)
@@ -156,8 +175,12 @@ def main(argv=None):
 
     base = os.environ.get("LLM_BASE_URL", "http://127.0.0.1:11434/v1")
     model = os.environ.get("LLM_MODEL", "gemma4:12b")
-    print("model %s at %s, %d channels, %d already rated" % (model, base, len(entries), sum(e["channel_id"] in ratings for e in entries)))
-    left = classify(entries, http_chat(base, model, os.environ.get("LLM_API_KEY")), system, cats, ratings, batch=args.batch, save=save)
+    with_desc = sum(1 for e in entries if model_input(e, args.descriptions).get("description"))
+    print("model %s at %s, %d channels (%d with a description), %d already rated"
+          % (model, base, len(entries), with_desc, sum(e["channel_id"] in ratings for e in entries)))
+    chat = http_chat(base, model, os.environ.get("LLM_API_KEY"), reasoning_effort=os.environ.get("LLM_REASONING_EFFORT"))
+    left = classify(entries, chat, system, cats, ratings,
+                    batch=args.batch, save=save, descriptions=args.descriptions)
 
     tech, other = outputs(entries, ratings)
     with open(os.path.join(d, "tech_subs.json"), "w") as f:

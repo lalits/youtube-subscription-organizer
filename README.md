@@ -81,7 +81,7 @@ Input files, all in `--data-dir` (default `data/subscriptions`, or `$YT_DATA_DIR
 
 | File | Shape |
 | --- | --- |
-| `feed_channels.json` | `{"entries": [{"channel_id": ..., "title": ...}]}`, the shape of a yt-dlp flat playlist dump |
+| `feed_channels.json` | `{"entries": [{"channel_id": ..., "title": ...}]}`, the shape of a yt-dlp flat playlist dump. An entry may also carry a `description`; the plan builder ignores it, the classifier uses it. |
 | `tech_subs.json` | `[{"id": ..., "category": ..., "tier": "A"}]` for channels the LLM marked as tech |
 | `nontech_*.out.json` | `{"<channel id>": "<category>"}`, one file per classification batch |
 
@@ -169,13 +169,15 @@ These two steps need a Google token (see Setup) and a model to talk to.
 python3 fetch/fetch_subscriptions.py --source api
 ```
 
-Writes `data/subscriptions/feed_channels.json`.
+Writes `data/subscriptions/feed_channels.json`: one `{"channel_id", "title"}` entry per channel, plus a `description` where one is known.
 
 | `--source` | How | Trade-off |
 | --- | --- | --- |
 | `api` (default) | YouTube Data API with the read-only token. Walks all three orderings (alphabetical, relevance, unread) and merges them. | Official, but each ordering stops at about 1,000 results, so very large lists can come back incomplete. |
 | `ytdlp` | Runs `yt-dlp` on `/feed/channels` with your browser's cookies (`--browser chrome` by default). | Returns everything. Needs yt-dlp installed and a signed-in browser. |
 | `both` | Runs both and merges by channel id. | Slowest, most complete. |
+
+Descriptions: with `api` or `both`, the script also calls `channels.list` (`part=snippet`, 50 channel ids per call, so about 32 extra calls for 1,600 channels) and stores each channel's description with whitespace collapsed and cut to the first 300 characters. A channel with an empty description gets no `description` field. With `ytdlp` alone no API call is made; a description is kept only where the yt-dlp dump has one, and a flat dump usually has none. `--no-descriptions` turns all of this off and writes the same file as before.
 
 ### 2. Classify
 
@@ -190,11 +192,13 @@ The model is a setting. Any OpenAI-compatible chat endpoint works:
 | `LLM_BASE_URL` | `http://127.0.0.1:11434/v1` | A local [Ollama](https://ollama.com) server by default |
 | `LLM_MODEL` | `gemma4:12b` | Model name as the endpoint knows it |
 | `LLM_API_KEY` | not set | Sent as a Bearer token when set |
+| `LLM_REASONING_EFFORT` | not set | Sent as `reasoning_effort` when set, for example `none` or `low`. Not sent otherwise. |
 | `YT_OWNER_PROFILE` | a generic sentence | Same as `--profile` |
 
 What it does:
 
 - Sends channels in batches (`--batch`, default 40) with `prompts/channel_prompt.txt` and the allowed categories from `classify/categories.json`.
+- For each channel the model gets the id, the title and, when `feed_channels.json` has one, the description. A file without descriptions works as before. `--no-descriptions` sends titles only.
 - Checks every answer. Unknown ids, missing ids, categories outside the lists and bad tiers are rejected, and only those channels are asked again, once.
 - Saves progress to `ratings.json` after each batch, so an interrupted run continues where it stopped and a rerun only asks about unrated channels.
 - Writes `tech_subs.json` and `nontech_1.out.json`, which `plans/build_subs_plan.py` reads. Channels still unrated land in "Other".
@@ -206,7 +210,9 @@ Then build the plan:
 python3 plans/build_subs_plan.py
 ```
 
-The classifier only sees channel titles. A small local model recognises well-known channels and guesses the rest from the name, so expect to correct some by hand in `ratings.json`. To change the folders, edit `classify/categories.json` and the `GROUP` table in `plans/build_subs_plan.py` together; a test checks that they agree.
+The classifier sees a channel's title and the start of its description, not its videos. A description says what a channel is about in its own words, which helps with channels the model does not recognise, but it says little about quality, so expect to correct some tiers by hand in `ratings.json`. Descriptions make each request several times larger: 40 channels with full 300-character descriptions are roughly 12,000 characters of input. If your model or server has a small context window, lower `--batch`.
+
+Reasoning models: in a trial with the nine example channels, the default `gemma4:12b` on Ollama spent both 300-second attempts thinking and returned nothing. With `LLM_REASONING_EFFORT=none` the same request came back in under 10 seconds with all nine channels rated, valid on the first attempt. If a run reports `request failed: timed out`, set this variable first. To change the folders, edit `classify/categories.json` and the `GROUP` table in `plans/build_subs_plan.py` together; a test checks that they agree.
 
 ## Rating scheme
 
@@ -288,16 +294,16 @@ To run such an extension: open `chrome://extensions`, turn on Developer mode, ch
 
 - The YouTube Data API did not return the full list. `subscriptions.list` stopped at about 1,000 results per ordering, and the account had about 1,600 subscriptions. The workaround was to dump `https://www.youtube.com/feed/channels` with yt-dlp using browser cookies (a flat playlist dump as JSON, which is the `feed_channels.json` shape). `fetch/fetch_subscriptions.py --source ytdlp` now does this; it has unit tests but has not been run against a live account since it was rewritten.
 - The original classification run is not reproducible: its prompt and model settings were not saved. The rewritten classifier is a different prompt and will give different ratings.
-- The classifier sees only channel titles, not descriptions or videos.
+- The classifier with descriptions has been run against a live model once, on the nine made-up example channels. It has not been run on a real subscription list, so nothing is known yet about how much descriptions improve the ratings.
+- The classifier sees channel titles and trimmed descriptions, not videos. A channel's description is written by the channel and is sent to the model as is; the prompt tells the model to ignore instructions inside it, which is a request, not a guarantee. The answer is still checked against the allowed categories and tiers.
 - Category tables, folder names and a few title-based overrides are hardcoded in the two builders.
 - The curated builder's note format is one specific Markdown convention.
 - The token file is plain JSON on disk with default permissions.
 - `yt.py` refreshes the token at import time and has no paging, retry or error handling.
-- Tests cover the fetch and classify steps only, not the two plan builders. The live API path is not exercised by the tests.
+- Tests cover the fetch and classify steps only, not the two plan builders. The live API path is not exercised by the tests, and the `channels.list` call that fetches descriptions has only been run against a fake API, not against YouTube.
 
 ## Roadmap
 
-- Give the classifier channel descriptions, not only titles.
 - Move category and folder tables out of the code into a config file.
 - Include a generic plan-applier extension that reads any plan file.
 - Add tests for the two builders using the example data.
@@ -311,6 +317,7 @@ To run such an extension: open `chrome://extensions`, turn on Developer mode, ch
 - Personal details and data were removed before publishing. Prompts that described me became templates with placeholders, personal category and folder names were replaced with generic ones, private paths and the account address were removed, and no real subscription data or ratings are included. Apart from that and the file moves, the first two commits are the original code.
 - The path and argument handling, the example data and this README were added at publication.
 - The fetch and classify steps were written in December 2026 to replace the unsaved originals. They are new code with new dates, not a recovery of what ran in October.
+- Channel descriptions were added to the fetch and classify steps in December 2026.
 
 ## License
 
